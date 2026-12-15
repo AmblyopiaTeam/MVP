@@ -1,0 +1,30 @@
+default_engine: voicetut
+voicetut:
+  repo_id: mohammedaly22/VoiceTut-TTS
+  voices_dir: voices
+  default_voice: Yasmin
+  style:
+    tone: دافئ ومشجع
+    pace: 0.98
+    pause_after_ms: 450
+output_format: mp3
+cache_dir: .cache
+logs_dir: logs
+alerts_log: logs/alerts.log
+recent_memory_file: .cache/recent_phrases.json
+recent_memory_size: 5
+category_presets:
+  encouragement: {speed: 0.98, emotion: happy, exaggeration: 0.45, pause_after_ms: 450}
+  positivity:    {speed: 1.0,  emotion: happy,   exaggeration: 0.5, pause_after_ms: 450}
+  comfort:       {speed: 0.88, emotion: calm,    exaggeration: 0.3, pause_after_ms: 800}
+audio:
+  target_lufs: -23.0
+  fade_in_ms: 150
+  fade_out_ms: 30
+  chunk_pause_ms: 150
+  default_pause_ms: 400
+  pause_between_messages_ms: 1200
+  mp3_bitrate: 128k
+preprocess:
+  max_chunk_words: 15
+  pronunciation_file: data/pronunciation.json

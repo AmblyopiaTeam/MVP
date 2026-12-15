@@ -1,0 +1,14 @@
+{
+  "patient": {"name": "أم أحمد", "gender": "female"},
+  "phase": "milestone",
+  "messages": [
+    {"category": "encouragement", "segments": [
+      {"part": "opening", "text": "ألف مبروك يا {name}"},
+      {"part": "core", "text": "{شوف|شوفي} {وصلت|وصلتي} لفين، ده مش قليل أبداً"},
+      {"part": "closing", "text": "أنا فخور {بيك|بيكي} بجد"}
+    ]},
+    {"category": "positivity", "segments": [
+      {"part": "core", "text": "ابتسامتك بتنوّر المكان، وجسمك بيشتغل جامد علشانك"}
+    ]}
+  ]
+}

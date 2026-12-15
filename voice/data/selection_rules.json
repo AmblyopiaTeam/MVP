@@ -1,0 +1,260 @@
+{
+  "note": "Implements spec 3.3 (primary category per phase) and 3.8 (mood mapping). Every message has the 4 parts of spec 3.2, except the short form (opening+core+closing) the spec defines for 'tired'; the 'light positivity' after comfort uses the same short form. Edit freely; no code change needed.",
+  "phases": {
+    "morning_checkin": {
+      "default": [
+        {
+          "category": "positivity",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ],
+      "good": [
+        {
+          "category": "positivity",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ]
+    },
+    "before_session": {
+      "default": [
+        {
+          "category": "encouragement",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ],
+      "good": [
+        {
+          "category": "encouragement",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ]
+    },
+    "during_session": {
+      "default": [
+        {
+          "category": "comfort",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        },
+        {
+          "category": "encouragement",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ],
+      "good": [
+        {
+          "category": "encouragement",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ]
+    },
+    "after_session": {
+      "default": [
+        {
+          "category": "encouragement",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ],
+      "good": [
+        {
+          "category": "encouragement",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ]
+    },
+    "bad_day": {
+      "default": [
+        {
+          "category": "comfort",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ],
+      "good": [
+        {
+          "category": "positivity",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ]
+    },
+    "milestone": {
+      "default": [
+        {
+          "category": "encouragement",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        },
+        {
+          "category": "positivity",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ],
+      "good": [
+        {
+          "category": "encouragement",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        },
+        {
+          "category": "positivity",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ]
+    },
+    "night": {
+      "default": [
+        {
+          "category": "comfort",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        },
+        {
+          "category": "positivity",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ],
+      "good": [
+        {
+          "category": "positivity",
+          "parts": [
+            "opening",
+            "acknowledgment",
+            "core",
+            "closing"
+          ]
+        }
+      ]
+    }
+  },
+  "moods": {
+    "tired": [
+      {
+        "category": "comfort",
+        "parts": [
+          "opening",
+          "core",
+          "closing"
+        ]
+      }
+    ],
+    "anxious": [
+      {
+        "category": "comfort",
+        "parts": [
+          "opening",
+          "acknowledgment",
+          "core",
+          "closing"
+        ]
+      },
+      {
+        "category": "positivity",
+        "parts": [
+          "opening",
+          "core",
+          "closing"
+        ]
+      }
+    ],
+    "sad": [
+      {
+        "category": "comfort",
+        "parts": [
+          "opening",
+          "acknowledgment",
+          "core",
+          "closing"
+        ]
+      },
+      {
+        "category": "positivity",
+        "parts": [
+          "opening",
+          "core",
+          "closing"
+        ]
+      }
+    ]
+  },
+  "moods_note": "good picks the phase's 'good' plan (encouragement or positivity depending on the phase, spec 3.8); no mood picks the phase 'default' (spec 3.3). pain is not listed on purpose: it always escalates and never reaches the selector."
+}
