@@ -7,6 +7,7 @@ import { dashboardsService } from "../../services/dashboards.service";
 import { Async, ChildPicker, Field, Tabs, errMsg, fmtDate, fmtDur, inputCls, run, statusLabel, toneFor, useLoad, useNav } from "../../hooks";
 import { AddChildCard } from "../../components/data/AddChildCard";
 import { WeekStrip } from "../../components/data/WeekStrip";
+import { hasSavedSessionProgress, isSessionStarted } from "../../lib/storage";
 
 export function TodayPage() {
   const { go, sel, me, switchToChild } = useNav();
@@ -15,6 +16,7 @@ export function TodayPage() {
     if (d.children.length === 0) return <AddChildCard onDone={() => { q.reload(); }} intro />;
     const c = d.children.find((x: any) => x.id === sel.childId) ?? d.children[0];
     const done = c.summary.completed, total = c.summary.completed + c.summary.missed + c.summary.remaining;
+    const continueSession = c.today ? isSessionStarted(c.today) || hasSavedSessionProgress(c.id, c.today.id) : false;
     return (
       <div className="space-y-5">
         <Card className="flex flex-wrap items-center justify-between gap-4 border-0 bg-gradient-to-br from-[#4090B1] to-[#15455A] p-6 text-white">
@@ -24,7 +26,7 @@ export function TodayPage() {
         <div className="grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
           <Card className="p-6"><SectionTitle eyebrow="Today" title="Today's session" action={<Badge tone={c.today ? toneFor(c.today.status) : "slate"}>{c.today ? c.today.status : "No session today"}</Badge>} />
             {c.today && c.today.status !== "Completed" ? <><p className="text-sm text-muted-foreground">Make sure the patch or glasses are on, then start the quest together.</p>
-              <Button className="mt-5" size="lg" onClick={() => switchToChild(c.id)}><Play className="size-4" /> Start today's session</Button></> :
+              <Button className="mt-5" size="lg" onClick={() => switchToChild(c.id)}><Play className="size-4" /> {continueSession ? "Continue today's session" : "Start today's session"}</Button></> :
               <p className="text-sm text-muted-foreground">{c.today ? "Today's session is done. Great job! ⭐" : "There is nothing planned for today."}</p>}
             <div className="mt-6"><p className="mb-3 text-xs font-bold">Last 7 days</p><WeekStrip week={c.week} /></div></Card>
           <Card className="p-6"><SectionTitle title="Plan adherence" /><p className="font-display text-5xl font-semibold">{c.adherence}%</p>

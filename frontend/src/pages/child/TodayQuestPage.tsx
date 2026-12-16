@@ -1,164 +1,304 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, ArrowLeft, Bell, CheckCircle2, EyeOff, Lock, RefreshCw, Eye, FileText, Gamepad2, Pause, Plus, Search, Send, ShieldCheck, Sparkles, Trophy, Upload, Users, X, Play, Star, CircleHelp, AlertCircle } from "lucide-react";
-import { Avatar, Badge, Button, Card, DataTable, EmptyState, Mascot, ProgressBar, SectionTitle, SimulatedBadge, Stat, cn, initials, roleMeta } from "../../components/ui";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  EyeOff,
+  Gamepad2,
+  Lock,
+  Play,
+  RefreshCw,
+  Trophy,
+  X,
+} from "lucide-react";
+import { Button, Card, ProgressBar } from "../../components/ui";
 import { sessionsService } from "../../services/sessions.service";
-import { Async, ChildPicker, Field, Tabs, errMsg, fmtDate, fmtDur, inputCls, run, statusLabel, toneFor, useCameraMonitor, useLoad, useNav } from "../../hooks";
+import {
+  hasSavedSessionProgress,
+  isSessionStarted,
+  sessionProgressKey,
+} from "../../lib/storage";
+import {
+  Async,
+  errMsg,
+  fmtDur,
+  run,
+  useCameraMonitor,
+  useLoad,
+  useNav,
+} from "../../hooks";
+
+const SESSION_PATCH_HOURS = 2;
+
+const sessionGames: Array<{
+  id: string;
+  name: string;
+  url: string;
+  imageUrl: string;
+}> = [
+  {
+    id: "subway-surfers",
+    name: "Subway Surfers",
+    url: "https://www.madkidgames.com/full/subway-surfers",
+    imageUrl: "https://www.madkidgames.com/games/subway-surfers/thumb_1.jpg",
+  },
+  {
+    id: "delicious-the-first-course",
+    name: "Delicious The First Course",
+    url: "https://www.madkidgames.com/full/delicious-the-first-course",
+    imageUrl: "https://www.madkidgames.com/games/delicious-the-first-course/thumb_1.jpg",
+  },
+  {
+    id: "kitchen-craze-restaurant-game",
+    name: "Kitchen Craze Restaurant Game",
+    url: "https://www.madkidgames.com/full/kitchen-craze-restaurant-game",
+    imageUrl: "https://www.madkidgames.com/games/kitchen-craze-restaurant-game/thumb_1.jpg",
+  },
+  {
+    id: "cooking-love-chef-restaurant",
+    name: "Cooking Love Chef Restaurant",
+    url: "https://www.madkidgames.com/full/cooking-love-chef-restaurant",
+    imageUrl: "https://www.madkidgames.com/games/cooking-love-chef-restaurant/thumb_1.jpg",
+  },
+  {
+    id: "angry-birds-2",
+    name: "Angry Birds 2",
+    url: "https://www.madkidgames.com/full/angry-birds-2",
+    imageUrl: "https://www.madkidgames.com/games/angry-birds-2/thumb_1.jpg",
+  },
+  {
+    id: "cook-soups-3-in-a-bowl",
+    name: "Cook Soups 3 in a Bowl",
+    url: "https://play.gamepix.com/cook-soups-3-in-a-bowl/embed",
+    imageUrl: "/games/cook-soups.png",
+  },
+  {
+    id: "bff-christmas-cookie-challenge",
+    name: "BFF Christmas Cookie Challenge",
+    url: "https://play.gamepix.com/bff-christmas-cookie-challeng/embed",
+    imageUrl: "/games/bff-christmas-cookie-challenge.png",
+  },
+  {
+    id: "fish-world",
+    name: "Fish World",
+    url: "https://play.gamepix.com/fish-world/embed",
+    imageUrl: "/games/fish-world.png",
+  },
+];
+
+type SessionProgress = {
+  started: boolean;
+  patchWornMs: number;
+};
+
+function gameCardName(name: string) {
+  const words = name.trim().split(/\s+/);
+  return words.length > 2 ? `${words.slice(0, 2).join(" ")}…` : name;
+}
 
 export function TodayQuestPage() {
   const { go, sel } = useNav();
+  const q = useLoad(async () => {
+    const today = await sessionsService.today(sel.childId);
+    return { ...today, childId: sel.childId };
+  }, [sel.childId]);
 
-  const q = useLoad(
-    () => sessionsService.today(sel.childId),
-    [sel.childId],
-  );
-
-  const [phase, setPhase] = useState<"ready" | "playing" | "done">("ready");
+  const [phase, setPhase] = useState<"ready" | "session" | "done">("ready");
+  const [activeGameId, setActiveGameId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [cameraStarted, setCameraStarted] = useState(false);
-
-  const [round, setRound] = useState(0);
-  const [hits, setHits] = useState(0);
-  const [fast, setFast] = useState(0);
-  const [pos, setPos] = useState({ x: 50, y: 50 });
-
-  const shown = useRef(0);
-  const startedAt = useRef(0);
+  const [progressState, setProgressState] = useState<{
+    key: string;
+    value: SessionProgress;
+  } | null>(null);
+  const [storageError, setStorageError] = useState(false);
   const [result, setResult] = useState<any>(null);
+  const completionStarted = useRef(false);
 
-  const ROUNDS = 8;
-  // The camera starts from the child's Start action and stops when the quest is over.
-  const sess = (q.data as any)?.session;
-  const questOpen = !!sess && sess.status !== "Completed" && phase !== "done";
-  const mon = useCameraMonitor(cameraStarted && questOpen);
+  const data = q.data?.childId === sel.childId ? q.data : null;
+  const session = data?.session;
+  const key =
+    session && sel.childId ? sessionProgressKey(sel.childId, session.id) : null;
+  const progress =
+    key && progressState?.key === key ? progressState.value : null;
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+
+  useEffect(() => {
+    if (!key || !session) return;
+
+    let restored: SessionProgress | null = null;
+    setStorageError(false);
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<SessionProgress>;
+        if (
+          typeof parsed.started === "boolean" &&
+          Number.isFinite(parsed.patchWornMs) &&
+          Number(parsed.patchWornMs) >= 0
+        ) {
+          restored = {
+            started: parsed.started,
+            patchWornMs: Number(parsed.patchWornMs),
+          };
+        } else {
+          setStorageError(true);
+        }
+      }
+    } catch {
+      setStorageError(true);
+    }
+
+    const initial = restored ?? {
+      started: isSessionStarted(session),
+      patchWornMs: 0,
+    };
+    if (isSessionStarted(session)) initial.started = true;
+    setProgressState({ key, value: initial });
+
+    if (session.status !== "Completed" && initial.started) {
+      setCameraStarted(true);
+      setPhase("session");
+    }
+  }, [key, session?.id, session?.status, session?.startedAt]);
+
+  const mon = useCameraMonitor(
+    cameraStarted && session?.status !== "Completed" && phase !== "done",
+  );
   const monRef = useRef(mon);
   monRef.current = mon;
 
-  const verified = mon.mode === "full"; // camera can really see the patch
-  const faceOk = mon.mode === "none" ? true : mon.facePresent;
-
-  // The game is LOCKED while the camera cannot confirm the child is playing with the patch on.
+  const targetMs = SESSION_PATCH_HOURS * 60 * 60 * 1000;
+  const patchVerified =
+    mon.mode === "full" && mon.facePresent && mon.patchOn;
   const lockReason: null | "camera" | "face" | "patch" =
-    phase !== "playing" ? null
-    : mon.error || mon.mode === "loading" ? "camera"
-    : !faceOk ? "face"
-    : verified && !mon.patchOn ? "patch"
-    : null;
-  const locked = lockReason !== null;
+    !activeGameId
+      ? null
+      : mon.error || mon.mode === "loading"
+        ? "camera"
+        : !mon.facePresent
+          ? "face"
+          : mon.mode === "full" && !mon.patchOn
+            ? "patch"
+            : null;
+  const selectedGame = sessionGames.find((game) => game.id === activeGameId);
 
-  // Time spent locked (excluded from the quest duration) and time with the patch off (sent as patchConfirmed).
-  const lockStart = useRef<number | null>(null);
-  const lockedMs = useRef(0);
-  const patchStart = useRef<number | null>(null);
-  const patchMs = useRef(0);
-
-  useEffect(() => {
-    const now = Date.now();
-    if (locked) {
-      if (lockStart.current === null) lockStart.current = now;
-    } else if (lockStart.current !== null) {
-      lockedMs.current += now - lockStart.current;
-      lockStart.current = null;
-      shown.current = now; // don't count the lock against the child's reaction time
+  const persistProgress = (progressKey: string, value: SessionProgress) => {
+    progressRef.current = value;
+    setProgressState({ key: progressKey, value });
+    try {
+      localStorage.setItem(progressKey, JSON.stringify(value));
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
     }
-    if (lockReason === "patch") {
-      if (patchStart.current === null) patchStart.current = now;
-    } else if (patchStart.current !== null) {
-      patchMs.current += now - patchStart.current;
-      patchStart.current = null;
-    }
-  }, [locked, lockReason]);
-
-  const next = () => {
-    shown.current = Date.now();
-    setPos({ x: 8 + Math.random() * 78, y: 12 + Math.random() * 62 });
   };
 
-  const finish = async (completed: boolean, h = hits, f = fast) => {
-    const s = (q.data as any).session;
-    if (!s?.id) return;
+  useEffect(() => {
+    if (phase !== "session" || !patchVerified || !key) return;
 
-    const now = Date.now();
-    const wall = now - startedAt.current;
-    const lockedTotal = lockedMs.current + (lockStart.current !== null ? now - lockStart.current : 0);
-    const patchOffTotal = patchMs.current + (patchStart.current !== null ? now - patchStart.current : 0);
-    const m = monRef.current;
+    const timer = window.setInterval(() => {
+      const current = progressRef.current;
+      if (!current?.started || current.patchWornMs >= targetMs) return;
+      persistProgress(key, {
+        ...current,
+        patchWornMs: Math.min(targetMs, current.patchWornMs + 1000),
+      });
+    }, 1000);
 
-    const r = await run(
-      sessionsService.submit(s.id, {
-        durationSeconds: Math.max(0, Math.round((wall - lockedTotal) / 1000)),
-        score: Math.round((100 * h) / ROUNDS),
-        attentionAvg: m.mode === "full" || m.mode === "face" ? m.attention : Math.round((100 * f) / ROUNDS),
-        faceLostCount: m.lost,
-        patchConfirmed: m.mode === "full" ? patchOffTotal <= wall * 0.2 : true,
-        completed,
+    return () => window.clearInterval(timer);
+  }, [phase, patchVerified, key]);
+
+  const finishSession = async () => {
+    if (!session?.id || !progress || progress.patchWornMs < targetMs) return;
+    if (completionStarted.current) return;
+
+    completionStarted.current = true;
+    setFinishing(true);
+    const monitor = monRef.current;
+    const response = await run(
+      sessionsService.submit(session.id, {
+        durationSeconds: Math.floor(progress.patchWornMs / 1000),
+        score: 0,
+        attentionAvg: monitor.attention,
+        faceLostCount: monitor.lost,
+        patchConfirmed: true,
+        completed: true,
       }),
     );
 
-    if (r) {
-      setResult(r);
+    if (response) {
+      setResult(response);
+      setActiveGameId(null);
       setPhase("done");
+      if (key) {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          setStorageError(true);
+        }
+      }
+    } else {
+      completionStarted.current = false;
     }
+    setFinishing(false);
   };
 
-  // Each round has 4 seconds; the clock STOPS while the game is locked.
   useEffect(() => {
-    if (phase !== "playing" || locked) return;
-    const timer = setTimeout(() => advance(false), 4000);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, round, locked]);
-
-  const advance = (hit: boolean) => {
-    if (locked) return; // no scoring while locked
-
-    const h = hits + (hit ? 1 : 0);
-    const f = fast + (hit && Date.now() - shown.current < 3000 ? 1 : 0);
-
-    setHits(h);
-    setFast(f);
-
-    if (round + 1 >= ROUNDS) {
-      finish(true, h, f);
-      return;
+    if (phase === "session" && progress?.patchWornMs >= targetMs) {
+      void finishSession();
     }
-    setRound(round + 1);
-    next();
-  };
+  }, [phase, progress?.patchWornMs]);
 
-  const startQuest = async (sessionId: number) => {
+  const startSession = async () => {
+    if (!session?.id || !key || starting) return;
     setStarting(true);
     setCameraStarted(true);
+    setPhase("session");
+    persistProgress(key, { started: true, patchWornMs: 0 });
     try {
-      await sessionsService.start(sessionId, true);
+      await sessionsService.start(session.id, true);
     } catch (error) {
       toast.error(errMsg(error));
+      persistProgress(key, { started: false, patchWornMs: 0 });
       setCameraStarted(false);
+      setPhase("ready");
+    } finally {
       setStarting(false);
-      return;
     }
-
-    setStarting(false);
-
-    startedAt.current = Date.now();
-    lockStart.current = null; lockedMs.current = 0; patchStart.current = null; patchMs.current = 0;
-    setRound(0); setHits(0); setFast(0);
-    next();
-    setPhase("playing");
   };
 
   return (
     <Async q={q}>
-      {(d) => {
-        const s = d.session;
+      {(loaded) => {
+        if (loaded.childId !== sel.childId) {
+          return <Card className="p-8 text-center text-sm">Loading session…</Card>;
+        }
+
+        const currentSession = loaded.session;
+        const currentKey =
+          currentSession && sel.childId
+            ? sessionProgressKey(sel.childId, currentSession.id)
+            : null;
+        const currentProgress =
+          currentKey && progressState?.key === currentKey
+            ? progressState.value
+            : null;
+        const wornSeconds = Math.floor(
+          (currentProgress?.patchWornMs ?? 0) / 1000,
+        );
+        const targetSeconds = targetMs / 1000;
+        const progressPercent = Math.min(
+          100,
+          ((currentProgress?.patchWornMs ?? 0) / targetMs) * 100,
+        );
 
         return (
           <div className="-m-4 min-h-[calc(100vh-76px)] bg-gradient-to-b from-blue-50 to-amber-50 p-4 md:-m-7 md:p-7">
             <Card className="mx-auto max-w-4xl overflow-hidden border-0">
               <div className="relative min-h-[560px] overflow-hidden bg-[radial-gradient(circle_at_50%_15%,#82B4C6,#226D8C_45%,#0E2C3D_80%)] p-6 text-white">
-
-                {/* Header */}
                 <div className="relative flex items-center justify-between">
                   <Button
                     variant="ghost"
@@ -166,140 +306,261 @@ export function TodayQuestPage() {
                     onClick={() => go("home")}
                   >
                     <ArrowLeft className="size-4" />
-                    Leave quest
+                    {phase === "session" ? "Exit session" : "Back home"}
                   </Button>
-
-                  <p className="text-sm font-bold">Today's quest</p>
+                  <p className="text-sm font-bold">Today's session</p>
                 </div>
 
-                {cameraStarted && questOpen && (
-                  <div className="absolute left-4 top-16 z-10">
-                    <video
-                      ref={mon.videoRef}
-                      muted
-                      playsInline
-                      aria-label="Camera preview"
-                      className="size-24 rounded-xl bg-black/40 object-cover -scale-x-100"
-                    />
-                    {mon.error && (
-                      <div className="mt-2 max-w-48 rounded-lg bg-slate-950/80 p-2 text-xs text-rose-200">
-                        <p>{mon.error}</p>
-                        <button
-                          onClick={mon.restart}
-                          className="mt-2 inline-flex items-center gap-1 font-bold hover:text-white"
-                        >
-                          <RefreshCw className="size-3" /> Try again
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* No quest */}
-                {!s && (
+                {!currentSession && (
                   <div className="relative mt-20 text-center">
-                    <h2 className="font-display text-4xl font-semibold">No quest today</h2>
+                    <h2 className="font-display text-4xl font-semibold">
+                      No session today
+                    </h2>
                     <p className="mt-3 text-blue-100">Come back tomorrow!</p>
                   </div>
                 )}
 
-                {/* Already completed */}
-                {s?.status === "Completed" && phase !== "done" && (
+                {currentSession?.status === "Completed" && phase !== "done" && (
                   <div className="relative mt-20 text-center">
                     <Trophy className="mx-auto size-16 text-amber-300" />
-                    <h2 className="mt-4 font-display text-4xl font-semibold">Already done today!</h2>
+                    <h2 className="mt-4 font-display text-4xl font-semibold">
+                      Session complete!
+                    </h2>
                   </div>
                 )}
 
-                {/* Ready screen */}
-                {s && s.status !== "Completed" && phase === "ready" && (
-                  <div className="relative mx-auto mt-8 max-w-xl text-center">
-                    <h2 className="font-display text-5xl font-semibold">Focus Forest</h2>
-
-                    <p className="mt-3 text-blue-100">
-                      Find the glowing firefly and tap it as fast as you can!
-                    </p>
-
-                    <div className="mt-6 space-y-3 rounded-2xl bg-white/10 p-4 text-left text-sm">
-                      <p className="font-bold">Put your patch on before starting.</p>
+                {currentSession &&
+                  currentSession.status !== "Completed" &&
+                  phase === "ready" &&
+                  currentProgress && (
+                    <div className="relative mx-auto mt-16 max-w-xl text-center">
+                      <h2 className="font-display text-4xl font-semibold">
+                        Start today's session
+                      </h2>
+                      <p className="mt-3 text-blue-100">
+                        The camera will count only the time it can confirm your patch is on.
+                      </p>
+                      <p className="mt-5 text-sm text-blue-100">
+                        Today's patch goal: <b>{SESSION_PATCH_HOURS} hours</b>
+                      </p>
+                      <Button
+                        size="lg"
+                        className="mt-6"
+                        disabled={starting}
+                        onClick={startSession}
+                      >
+                        <Play className="size-4" />
+                        {starting
+                          ? "Starting…"
+                          : isSessionStarted(currentSession) ||
+                              hasSavedSessionProgress(
+                                currentSession.childId,
+                                currentSession.id,
+                              )
+                            ? "Continue session"
+                            : "Start session"}
+                      </Button>
                     </div>
+                  )}
 
-                    <Button
-                      size="lg"
-                      className="mt-6"
-                      disabled={starting}
-                      onClick={() => startQuest(s.id)}
-                    >
-                      <Play className="size-4" />
-                      {starting ? "Starting…" : "Start quest"}
-                    </Button>
-                  </div>
-                )}
+                {currentSession &&
+                  currentSession.status !== "Completed" &&
+                  phase === "session" &&
+                  currentProgress && (
+                    <div className="relative mx-auto mt-8 max-w-3xl">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+                        {cameraStarted && (
+                          <div className="flex w-32 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-1">
+                            <video
+                              ref={mon.videoRef}
+                              muted
+                              playsInline
+                              aria-label="Camera preview"
+                              className="h-full min-h-[88px] w-full rounded-lg bg-black/40 object-cover -scale-x-100"
+                            />
+                            {mon.error && (
+                              <div className="p-2 text-xs text-rose-200">
+                                <p>{mon.error}</p>
+                                <button
+                                  onClick={mon.restart}
+                                  className="mt-2 inline-flex items-center gap-1 font-bold hover:text-white"
+                                >
+                                  <RefreshCw className="size-3" /> Try again
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
-                {/* Playing */}
-                {phase === "playing" && (
-                  <div className="relative mt-6 h-[400px]">
-                    {/* LOCK overlay */}
-                    {locked && (
-                      <div className="absolute inset-0 z-20 grid place-items-center rounded-2xl bg-slate-950/90 p-6 text-center backdrop-blur-sm">
-                        <div>
-                          {lockReason === "patch" ? (
-                            <EyeOff className="mx-auto size-14 text-rose-300" />
-                          ) : (
-                            <Lock className="mx-auto size-14 text-amber-300" />
+                        <div className="min-w-0 flex-1 rounded-2xl bg-white/10 p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-bold">Patch time today</p>
+                            <p className="text-sm">
+                              {wornSeconds ? fmtDur(wornSeconds) : "0m 00s"} /{" "}
+                              {fmtDur(targetSeconds)}
+                            </p>
+                          </div>
+                          <div className="mt-3">
+                            <ProgressBar value={progressPercent} />
+                          </div>
+                          <div className="mt-3 flex items-center gap-2 text-sm">
+                            {patchVerified ? (
+                              <>
+                                <CheckCircle2 className="size-4 text-emerald-300" />
+                                <span>The patch is detected. Time is counting.</span>
+                              </>
+                            ) : mon.mode === "full" && mon.facePresent ? (
+                              <>
+                                <EyeOff className="size-4 text-amber-300" />
+                                <span>Patch not detected; time is paused.</span>
+                              </>
+                            ) : mon.mode === "none" ? (
+                              <>
+                                <Lock className="size-4 text-amber-300" />
+                                <span>Patch detection is unavailable; time is paused.</span>
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="size-4 text-amber-300" />
+                                <span>Waiting for the camera to confirm the patch.</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {storageError && (
+                        <p className="mt-3 rounded-xl bg-rose-100/15 p-3 text-sm text-rose-100">
+                          Session progress could not be saved on this device. Keep this page open until the session is complete.
+                        </p>
+                      )}
+
+                      {activeGameId && selectedGame ? (
+                        <div className="relative mt-5">
+                          <div className="mb-2 flex items-center justify-between">
+                            <p className="font-bold">{selectedGame.name}</p>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setActiveGameId(null)}
+                            >
+                              <X className="size-4" />
+                              Close game
+                            </Button>
+                          </div>
+
+                          {lockReason && (
+                            <div className="absolute inset-x-0 bottom-0 top-10 z-20 grid place-items-center rounded-2xl bg-slate-950/90 p-6 text-center backdrop-blur-sm">
+                              <div>
+                                {lockReason === "patch" ? (
+                                  <EyeOff className="mx-auto size-14 text-rose-300" />
+                                ) : (
+                                  <Lock className="mx-auto size-14 text-amber-300" />
+                                )}
+                                <h3 className="mt-3 text-2xl font-bold">
+                                  {lockReason === "patch"
+                                    ? "Your patch is off!"
+                                    : lockReason === "face"
+                                      ? "Come back to the screen 👀"
+                                      : "Camera problem"}
+                                </h3>
+                                <p className="mt-2 text-sm text-blue-100">
+                                  {lockReason === "patch"
+                                    ? "The game is locked. Put your patch back on and it opens again by itself."
+                                    : lockReason === "face"
+                                      ? "The game is waiting for you."
+                                      : mon.error || "Getting the camera ready…"}
+                                </p>
+                                {lockReason === "camera" && mon.error && (
+                                  <Button
+                                    className="mt-4"
+                                    variant="secondary"
+                                    onClick={mon.restart}
+                                  >
+                                    <RefreshCw className="size-4" />
+                                    Try again
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
                           )}
 
-                          <h3 className="mt-3 text-2xl font-bold">
-                            {lockReason === "patch"
-                              ? "Your patch is off!"
-                              : lockReason === "face"
-                                ? "Come back to the screen 👀"
-                                : "Camera problem"}
-                          </h3>
+                          <iframe
+                            src={selectedGame.url}
+                            title={selectedGame.name}
+                            width="100%"
+                            height="540"
+                            allowFullScreen
+                            scrolling="no"
+                            loading="lazy"
+                            referrerPolicy="no-referrer-when-downgrade"
+                            className="w-full rounded-2xl bg-black"
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <h2 className="mt-6 text-center font-display text-3xl font-semibold">
+                            Choose a game
+                          </h2>
+                          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+                            {sessionGames.map((game) => (
+                              <button
+                                key={game.id}
+                                type="button"
+                                title={game.name}
+                                aria-label={`Play ${game.name}`}
+                                onClick={() => setActiveGameId(game.id)}
+                                className="overflow-hidden rounded-2xl border border-white/20 bg-white/10 text-left transition hover:-translate-y-0.5 hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                              >
+                                <span className="relative block aspect-square w-full overflow-hidden bg-white/5">
+                                  <img
+                                    src={game.imageUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    className="size-full object-cover"
+                                  />
+                                </span>
+                                <span className="flex min-w-0 items-center gap-2 p-3 font-bold">
+                                  <Gamepad2 className="size-5 shrink-0 text-amber-300" />
+                                  <span className="truncate whitespace-nowrap">
+                                    {gameCardName(game.name)}
+                                  </span>
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
 
-                          <p className="mt-2 text-sm text-blue-100">
-                            {lockReason === "patch"
-                              ? "The game is locked. Put your patch back on and it opens again by itself."
-                              : lockReason === "face"
-                                ? "The game is waiting for you."
-                                : mon.error || "Getting the camera ready…"}
+                      {currentProgress.patchWornMs >= targetMs && (
+                        <div className="mt-5 text-center">
+                          <p className="text-sm text-emerald-100">
+                            Patch goal reached. Saving your completed session…
                           </p>
-
-                          {lockReason === "camera" && mon.error && (
-                            <Button className="mt-4" variant="secondary" onClick={mon.restart}>
-                              <RefreshCw className="size-4" />
-                              Try again
+                          {!finishing && (
+                            <Button className="mt-3" onClick={finishSession}>
+                              Retry saving session
                             </Button>
                           )}
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
+                  )}
 
-                    {/* Firefly */}
-                    <button
-                      onClick={() => advance(true)}
-                      disabled={locked}
-                      aria-label="Firefly"
-                      style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                      className="absolute size-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-300 shadow-[0_0_45px_16px_rgba(255,200,61,.75)] transition-all duration-300 hover:scale-110 disabled:pointer-events-none"
-                    />
-                  </div>
-                )}
-
-                {/* Result */}
                 {phase === "done" && result && (
                   <div className="relative mx-auto mt-14 max-w-xl text-center">
                     <Trophy className="mx-auto size-16 text-amber-300" />
-
                     <h2 className="mt-4 font-display text-5xl font-semibold">
-                      {result.status === "Completed" ? "Quest complete!" : "Good try!"}
+                      Session complete!
                     </h2>
-
                     <p className="mt-3 text-blue-100">
                       You earned <b>{result.pointsEarned}</b> stars. Total: {result.totalPoints} ⭐
                     </p>
-
-                    <Button className="mt-6" variant="secondary" onClick={() => go("home")}>
+                    <Button
+                      className="mt-6"
+                      variant="secondary"
+                      onClick={() => go("home")}
+                    >
                       Back home
                     </Button>
                   </div>

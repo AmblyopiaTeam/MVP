@@ -14,10 +14,11 @@ export function useRoleSwitch({
   enter: (user: Me, page?: string) => Promise<void>;
   onLogout: () => void;
 }) {
-  const parentToken = useRef<string | null>(null);
+  const parentToken = useRef<string | null>(session.parentToken);
 
   const logout = useCallback(() => {
     parentToken.current = null;
+    session.setParentToken(null);
     onLogout();
   }, [onLogout]);
 
@@ -37,11 +38,17 @@ export function useRoleSwitch({
         }
 
         const response = await authService.childLogin(child.loginCode);
-        parentToken.current = session.token;
+        const previousToken = session.token;
+        parentToken.current = previousToken;
+        if (previousToken) session.setParentToken(previousToken);
         session.set(response.token);
         await enter(response.user, target);
-        toast.success(`Now in ${child.fullName}'s space`);
       } catch (error) {
+        if (parentToken.current) {
+          session.set(parentToken.current);
+          parentToken.current = null;
+          session.setParentToken(null);
+        }
         toast.error(error instanceof Error ? error.message : "Could not switch");
       }
     },
@@ -54,10 +61,17 @@ export function useRoleSwitch({
       return;
     }
 
+    const childToken = session.token;
     session.set(parentToken.current);
-    parentToken.current = null;
-    const user = await authService.me();
-    await enter(user);
+    try {
+      const user = await authService.me();
+      parentToken.current = null;
+      session.setParentToken(null);
+      await enter(user);
+    } catch (error) {
+      if (childToken) session.set(childToken);
+      toast.error(error instanceof Error ? error.message : "Could not return to parent account");
+    }
   }, [enter, logout]);
 
   return { switchToChild, backToParent, logout };

@@ -94,7 +94,7 @@ export function EditChild({ c, id, role, onDone }: EditChildProps) {
           </>
         )}
         <div className="flex items-end">
-          <Button className="w-full">Save changes</Button>
+          <Button type="submit" className="w-full">Save changes</Button>
         </div>
       </form>
     </Card>

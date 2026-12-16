@@ -46,10 +46,10 @@ export function Sidebar({
               className="h-10 w-10 object-contain"
             />
             <div className="text-left">
-              <span className="block text-[17px] font-semibold tracking-wide">
+              <span className="block text-lg font-semibold tracking-wide">
                 PATCHY
               </span>
-              <span className="block text-[9px] tracking-wider text-slate-400">
+              <span className="block text-[10px] tracking-wider text-slate-400">
                 VISION CARE
               </span>
             </div>
@@ -75,17 +75,17 @@ export function Sidebar({
               className="size-8 bg-white/10 text-white"
             />
             <div className="min-w-0">
-              <p className="truncate text-[11px] font-medium text-white">
+              <p className="truncate text-[13px] font-medium text-white">
                 {roleMeta[role].name}
               </p>
-              <p className="truncate text-[10px] text-slate-400">
+              <p className="truncate text-xs text-slate-400">
                 {roleMeta[role].caption}
               </p>
             </div>
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-4 [scrollbar-width:thin] [scrollbar-color:#334155_transparent]">
-          <p className="mb-2 px-2 text-[9px] font-medium uppercase tracking-[0.16em] text-slate-500">
+          <p className="mb-2 px-2 text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
             Workspace
           </p>
           <nav className="space-y-0.5">
@@ -111,7 +111,7 @@ export function Sidebar({
                     close();
                   }}
                   className={cn(
-                    "group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[11px] transition-colors",
+                    "group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors",
                     selected
                       ? "bg-blue-600/90 text-white"
                       : "text-slate-400 hover:bg-white/[0.05] hover:text-white",
@@ -127,7 +127,7 @@ export function Sidebar({
                   />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.id === "notifications" && unread > 0 && (
-                    <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] text-white">
+                    <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[11px] text-white">
                       {unread}
                     </span>
                   )}
@@ -139,7 +139,7 @@ export function Sidebar({
         <div className="shrink-0 border-t border-white/[0.07] p-2.5">
           <button
             onClick={logout}
-            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[11px] text-slate-400 transition-colors hover:bg-white/[0.05] hover:text-white"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-slate-400 transition-colors hover:bg-white/[0.05] hover:text-white"
           >
             <LogOut className="size-[15px]" />
             Sign out

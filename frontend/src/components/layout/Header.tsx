@@ -26,10 +26,10 @@ export function Header({
           <Menu className="size-5" />
         </button>
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[.14em] text-muted-foreground">
+          <p className="font-mono text-xs uppercase tracking-[.14em] text-muted-foreground">
             {roleMeta[role].label} space
           </p>
-          <h1 className="font-display text-xl font-semibold leading-tight tracking-tight text-[#0D1625]">
+          <h1 className="font-display text-2xl font-semibold leading-tight tracking-tight text-[#0D1625]">
             {screen}
           </h1>
         </div>
@@ -38,7 +38,7 @@ export function Header({
         {(role === "parent" || role === "child") && (
           <button
             onClick={() => onRole(role === "parent" ? "child" : "parent")}
-            className="hidden rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-[#0D1625] outline-none sm:block"
+            className="hidden rounded-xl border border-border bg-white px-3 py-2 text-sm font-semibold text-[#0D1625] outline-none sm:block"
           >
             {role === "parent" ? "Switch to child view" : "Back to parent"}
           </button>
